@@ -28,6 +28,9 @@ services:
     env_file: .env
     environment:
       - USER_PREFS_FILE=data/user_prefs.json
+      # xvfb-run block-buffers stdout (no tty) → logs never flush. Force unbuffered so
+      # « docker logs » shows the bot's output live.
+      - PYTHONUNBUFFERED=1
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # DNS publics par défaut : de nombreux résolveurs de box/FAI "sinkholent" les domaines
