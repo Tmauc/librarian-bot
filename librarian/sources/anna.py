@@ -212,9 +212,10 @@ class AnnaArchiveSource(Source):
             {"q": query, "lang": "", "content": "book_any", "ext": "epub,pdf,mobi"}
         )
         # Anna sits behind DDoS-Guard's JS challenge — plain HTTP (and even a headless browser)
-        # only gets the « Checking your browser » page. A headed Chromium solves it; we wait for
-        # the first result link so we parse the real results, not the challenge page.
-        html = await browser.fetch(url, wait_selector="a[href^='/md5/']")
+        # only gets the « Checking your browser » page. A headed Chromium solves it; we wait for a
+        # link INSIDE the results list (not just any /md5/ link — the header « recent downloads »
+        # ticker renders one instantly, and grabbing the page then yields zero real results).
+        html = await browser.fetch(url, wait_selector=".js-aarecord-list-outer a[href^='/md5/']")
         if not html:
             logger.error(f"Anna's Archive search returned nothing (gate not solved?) for {query!r}")
             return []
