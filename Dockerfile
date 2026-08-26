@@ -16,5 +16,8 @@ RUN playwright install --with-deps chromium \
 COPY main.py .
 COPY librarian ./librarian
 
-# xvfb-run gives the headed Chromium a virtual display (:99) for the whole process.
-CMD ["xvfb-run", "-a", "--server-args=-screen 0 1280x1024x24", "python", "main.py"]
+# The headed Chromium needs a display. Start Xvfb in the background, point DISPLAY at it, then
+# exec the bot as the main process (xvfb-run wrapping the whole bot silently prevented python from
+# starting — this way python is PID 1, logs to stdout, and connects normally; the lazy browser
+# picks up DISPLAY when the first search fires).
+CMD ["sh", "-c", "Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & export DISPLAY=:99 && exec python main.py"]
