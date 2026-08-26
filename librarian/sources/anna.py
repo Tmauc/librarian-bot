@@ -325,7 +325,49 @@ class AnnaArchiveSource(Source):
                     elif not (is_fast or is_slow) and isinstance(e, httpx.TransportError):
                         dead_hosts.add(host)  # unreachable/timed-out mirror; don't retry same host
                     logger.warning(f"URL {_redact_url(url)} failed: {e}")
+            # Last resort for books with NO free libgen mirror (only Anna's gated endpoints):
+            # Anna's own slow_download is 403 to httpx (DDoS-Guard), but the HEADED browser passes
+            # it and the page reveals a direct partner-CDN file link we can then stream.
+            path = await self._slow_download_via_browser(client, md5, ext, on_progress, max_bytes)
+            if path:
+                return path
         raise RuntimeError(f"All mirrors failed for md5={md5}")
+
+    async def _slow_download_via_browser(
+        self, client: httpx.AsyncClient, md5: str, ext: str,
+        on_progress: ProgressCallback | None, max_bytes: int,
+    ) -> str | None:
+        """Open Anna's DDoS-Guard-gated slow_download page in the headed browser and stream the
+        partner-CDN file link it reveals. Fails soft (None) — the page is rate-limited for anonymous
+        users, so no link may appear; that's fine, it's only reached once every mirror has failed."""
+        slow_url = f"{self.base_url}/slow_download/{md5}/0/0"
+        html = await browser.fetch(
+            slow_url,
+            wait_selector="a[href*='.epub'], a[href*='.pdf'], a[href*='.mobi'], a[href*='.azw3']",
+            settle=25000,
+        )
+        if not html:
+            return None
+        soup = BeautifulSoup(html, "html.parser")
+        for a in soup.select("a[href]"):
+            href = (a.get("href") or "").strip()
+            if not re.search(r"\.(epub|pdf|mobi|azw3)(\?|$)", href, re.I):
+                continue
+            if not href.startswith("http") or ".onion" in href or not self._is_trusted_url(href):
+                continue
+            try:
+                logger.info(f"Trying Anna slow_download partner link: {_redact_url(href)}")
+                async with client.stream("GET", href) as resp:
+                    if resp.status_code != 200:
+                        logger.warning(f"slow_download partner returned {resp.status_code}")
+                        continue
+                    path = await stream_to_tempfile(resp, ext, on_progress, max_bytes)
+                    if path:
+                        logger.info(f"Downloaded via Anna slow_download partner for md5={md5}")
+                        return path
+            except Exception as e:
+                logger.warning(f"slow_download partner link failed: {e}")
+        return None
 
     async def available(self, result: SearchResult) -> bool:
         """Kept cheap on purpose (always True). Confirming a live mirror means loading the md5
@@ -427,10 +469,12 @@ class AnnaArchiveSource(Source):
             return {}
         out: dict = {}
         try:
-            async with self._client(20) as client:
-                resp = await client.get(f"{self.base_url}/md5/{md5}")
-                resp.raise_for_status()
-            soup = BeautifulSoup(resp.text, "html.parser")
+            # md5 page is DDoS-Guard-gated → fetch via the headed browser (cookie reused from the
+            # search, so this is fast and doesn't re-challenge). Best-effort: the card works without it.
+            html = await browser.fetch(f"{self.base_url}/md5/{md5}", wait_selector="a[href*='download']")
+            if not html:
+                return {}
+            soup = BeautifulSoup(html, "html.parser")
             m = soup.find("meta", attrs={"name": "description"})
             if m and m.get("content"):
                 # content is "Author\n\nDescription\n\nPublisher" — keep the longest chunk.
