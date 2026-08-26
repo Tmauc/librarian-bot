@@ -115,6 +115,20 @@ def test_search_parses_md5_results_from_browser_html(monkeypatch):
     assert len(res) == 1 and res[0].ref["md5"] == MD5
 
 
+def test_search_ignores_recent_downloads_ticker(monkeypatch):
+    # Anna's header « recent downloads » ticker is full of unrelated md5 links — they must not
+    # flood the results. Only links under the real results list (js-aarecord-list-outer) count.
+    md_a, md_b = "a" * 32, "b" * 32
+    html = (
+        f'<div class="js-recent-downloads"><a href="/md5/{md_a}">Unrelated ticker book (epub)</a></div>'
+        f'<div class="js-aarecord-list-outer"><a href="/md5/{md_b}">Le Seigneur des Anneaux (epub)</a></div>'
+    )
+    _patch_browser(monkeypatch, html)
+    src = anna.AnnaArchiveSource("https://annas-archive.gl")
+    md5s = {r.ref["md5"] for r in asyncio.run(src.search("seigneur des anneaux"))}
+    assert md_b in md5s and md_a not in md5s
+
+
 def test_search_returns_empty_when_gate_not_solved(monkeypatch):
     async def none_fetch(url, wait_selector=None, **kw):
         return None

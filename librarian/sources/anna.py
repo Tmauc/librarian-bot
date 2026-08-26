@@ -35,6 +35,17 @@ def _link_rank(url: str) -> int:
     return 1 if any(bad in u for bad in _DEPRIORITIZE) else 0
 
 
+def _in_recent_ticker(node) -> bool:
+    """True if ``node`` sits inside Anna's « recent downloads » header ticker (class
+    ``js-recent-downloads``) — those md5 links are unrelated to the query."""
+    n = node
+    while n is not None and getattr(n, "get", None) is not None:
+        if any("js-recent-download" in c for c in (n.get("class") or [])):
+            return True
+        n = n.parent
+    return False
+
+
 def _is_download_link(url: str, md5: str, base_host: str) -> bool:
     """Whether a scraped link is a real download route (not a search/account page).
 
@@ -212,7 +223,13 @@ class AnnaArchiveSource(Source):
     def _parse_search(self, html: str) -> list[SearchResult]:
         soup = BeautifulSoup(html, "html.parser")
         seen: dict[str, SearchResult] = {}
-        for a in soup.select("a[href^='/md5/']"):
+        # Only parse the real results list. Anna's page header carries a « recent downloads »
+        # ticker (« js-recent-downloads ») full of unrelated md5 links that would otherwise flood
+        # the top of the list; the actual hits live under « js-aarecord-list-outer ».
+        scope = soup.select(".js-aarecord-list-outer a[href^='/md5/']")
+        if not scope:  # markup fallback: take everything except the header ticker
+            scope = [a for a in soup.select("a[href^='/md5/']") if not _in_recent_ticker(a)]
+        for a in scope:
             href = a.get("href", "")
             md5 = href.split("/md5/")[-1].split("?")[0].strip()
             if not md5 or not _validate_md5(md5):
