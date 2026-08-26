@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # --with-deps) and the Xvfb virtual display the headed browser needs.
 RUN playwright install --with-deps chromium \
     && apt-get update \
-    && apt-get install -y --no-install-recommends xvfb \
+    && apt-get install -y --no-install-recommends xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 
 COPY main.py .
