@@ -72,10 +72,18 @@ class _FakeClient:
         return _StreamCtx(url, self._attempts)
 
 
+def _patch_browser(monkeypatch, html):
+    """The md5 page / search page are fetched through the headed browser (DDoS-Guard) — stub it."""
+    async def fake_fetch(url, wait_selector=None, **kw):
+        return html
+    monkeypatch.setattr(anna.browser, "fetch", fake_fetch)
+
+
 def test_get_download_links_collapses_variants_and_caps(monkeypatch):
     monkeypatch.setattr(anna, "_is_safe_url", lambda u: True)
+    _patch_browser(monkeypatch, _page_html())
     src = anna.AnnaArchiveSource("https://annas-archive.gl")
-    links = asyncio.run(src._get_download_links(_FakeClient([]), MD5))
+    links = asyncio.run(src._get_download_links(MD5))
     fast = [u for u in links if "/fast_download/" in u]
     slow = [u for u in links if "/slow_download/" in u]
     assert len(fast) <= 2  # 112 variants collapsed + capped
@@ -83,52 +91,41 @@ def test_get_download_links_collapses_variants_and_caps(monkeypatch):
     assert all("?" not in u for u in fast + slow)  # tracking-query variants stripped
 
 
-def test_has_live_mirror_distinguishes_gated_from_external():
-    gated = [f"https://annas-archive.gl/fast_download/{MD5}/0/0",
-             f"https://annas-archive.gl/slow_download/{MD5}/0/0"]
-    assert anna._has_live_mirror(gated) is False
-    assert anna._has_live_mirror([*gated, "https://libgen.li/file.php?id=123"]) is True
-
-
-def test_available_false_when_only_gated_endpoints(monkeypatch):
-    # « Ceux qui restent » reality: the md5 page yields ONLY membership/DDoS-gated endpoints →
-    # the book is dead and must NOT be offered.
-    monkeypatch.setattr(anna, "_is_safe_url", lambda u: True)
+def test_get_download_links_falls_back_to_slow_when_browser_returns_nothing(monkeypatch):
+    # A gate not solved (browser returns None) must not crash: fall back to the slow_download URL.
+    async def none_fetch(url, wait_selector=None, **kw):
+        return None
+    monkeypatch.setattr(anna.browser, "fetch", none_fetch)
     src = anna.AnnaArchiveSource("https://annas-archive.gl")
-    monkeypatch.setattr(src, "_client", lambda timeout: _FakeClient([]))
-    ok = asyncio.run(src.available(SearchResult("anna", "x", "epub", ref={"md5": MD5})))
-    assert ok is False
+    links = asyncio.run(src._get_download_links(MD5))
+    assert links == [f"https://annas-archive.gl/slow_download/{MD5}/0/0"]
 
 
-def test_available_true_when_an_external_mirror_exists(monkeypatch):
-    monkeypatch.setattr(anna, "_is_safe_url", lambda u: True)
+def test_available_is_cheap_true():
+    # Pre-filtering is disabled for Anna: confirming a mirror costs a full headed-browser load.
     src = anna.AnnaArchiveSource("https://annas-archive.gl")
-
-    class _MirrorClient(_FakeClient):
-        async def get(self, url, *a, **k):
-            return _Resp('<a href="https://libgen.li/file.php?id=7">m</a>' + _page_html())
-
-    monkeypatch.setattr(src, "_client", lambda timeout: _MirrorClient([]))
-    ok = asyncio.run(src.available(SearchResult("anna", "x", "epub", ref={"md5": MD5})))
-    assert ok is True
+    assert asyncio.run(src.available(SearchResult("anna", "x", "epub", ref={"md5": MD5}))) is True
 
 
-def test_available_keeps_book_when_page_fetch_fails(monkeypatch):
-    # Fail-soft: a scrape/network error must KEEP the book (return True), not hide it.
-    monkeypatch.setattr(anna, "_is_safe_url", lambda u: True)
+def test_search_parses_md5_results_from_browser_html(monkeypatch):
+    html = f'<html><body><a href="/md5/{MD5}">Dune (epub)</a></body></html>'
+    _patch_browser(monkeypatch, html)
     src = anna.AnnaArchiveSource("https://annas-archive.gl")
+    res = asyncio.run(src.search("dune"))
+    assert len(res) == 1 and res[0].ref["md5"] == MD5
 
-    class _BoomClient(_FakeClient):
-        async def get(self, url, *a, **k):
-            raise RuntimeError("boom")
 
-    monkeypatch.setattr(src, "_client", lambda timeout: _BoomClient([]))
-    ok = asyncio.run(src.available(SearchResult("anna", "x", "epub", ref={"md5": MD5})))
-    assert ok is True
+def test_search_returns_empty_when_gate_not_solved(monkeypatch):
+    async def none_fetch(url, wait_selector=None, **kw):
+        return None
+    monkeypatch.setattr(anna.browser, "fetch", none_fetch)
+    src = anna.AnnaArchiveSource("https://annas-archive.gl")
+    assert asyncio.run(src.search("dune")) == []
 
 
 def test_download_short_circuits_gated_endpoints(monkeypatch):
     monkeypatch.setattr(anna, "_is_safe_url", lambda u: True)
+    _patch_browser(monkeypatch, _page_html())  # md5 page (browser) yields only gated endpoints
     attempts: list[str] = []
     src = anna.AnnaArchiveSource("https://annas-archive.gl")
     monkeypatch.setattr(src, "_client", lambda timeout: _FakeClient(attempts))

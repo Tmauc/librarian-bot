@@ -108,6 +108,10 @@ async def _amain() -> None:
         if discord_client is not None:
             with contextlib.suppress(Exception):
                 await discord_client.close()
+        # Tear down the shared headed Chromium (Anna's DDoS-Guard bypass), if it was started.
+        from librarian.core import browser
+        with contextlib.suppress(Exception):
+            await browser.close()
 
 
 def main() -> None:

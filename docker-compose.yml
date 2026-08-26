@@ -22,6 +22,9 @@ services:
     build: .
     image: librarian-bot:local
     restart: unless-stopped
+    # The embedded headed Chromium (Anna's DDoS-Guard bypass) needs shared memory; without this
+    # a busy Chromium can crash tabs with « Target closed ». We also pass --disable-dev-shm-usage.
+    shm_size: "512mb"
     env_file: .env
     environment:
       - USER_PREFS_FILE=data/user_prefs.json

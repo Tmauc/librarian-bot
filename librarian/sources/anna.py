@@ -1,14 +1,14 @@
 """Anna's Archive source (ported from anna_archive.py)."""
 
-import asyncio
 import logging
 import re
-from urllib.parse import urljoin, urlparse, urlunparse
+from urllib.parse import urlencode, urljoin, urlparse, urlunparse
 
 import httpx
 from bs4 import BeautifulSoup
 
 from librarian import config
+from librarian.core import browser
 from librarian.core.models import ProgressCallback, SearchResult
 from librarian.core.netfetch import BROWSER_HEADERS, stream_to_tempfile
 from librarian.core.security import _is_safe_url
@@ -33,16 +33,6 @@ def _link_rank(url: str) -> int:
     if "/fast_download/" in u or "/slow_download/" in u:
         return 2
     return 1 if any(bad in u for bad in _DEPRIORITIZE) else 0
-
-
-def _has_live_mirror(links: list[str]) -> bool:
-    """True if any link is a real external mirror rather than Anna's own gated fast/slow_download
-    endpoints (uniformly blocked: paid membership + DDoS-Guard). A book whose page yields ONLY the
-    gated endpoints cannot be downloaded and must not be offered."""
-    return any(
-        "/fast_download/" not in (u or "").lower() and "/slow_download/" not in (u or "").lower()
-        for u in links
-    )
 
 
 def _is_download_link(url: str, md5: str, base_host: str) -> bool:
@@ -207,34 +197,20 @@ class AnnaArchiveSource(Source):
     async def search(self, query: str) -> list[SearchResult]:
         if not self.enabled:
             return []
-        async with self._client(15) as client:
-            return await self._search_html(client, query)
-
-    async def _search_html(self, client: httpx.AsyncClient, query: str) -> list[SearchResult]:
-        resp = None
-        backoff = (3, 6, 10, 15, 20)  # Anna rate-limits big series (429) → back off and retry
-        for attempt, wait in enumerate(backoff):
-            try:
-                resp = await client.get(
-                    f"{self.base_url}/search",
-                    params={"q": query, "lang": "", "content": "book_any", "ext": "epub,pdf,mobi"},
-                )
-                if resp.status_code == 429:
-                    await asyncio.sleep(wait)
-                    resp = None
-                    continue
-                resp.raise_for_status()
-                break
-            except Exception as e:
-                if attempt == len(backoff) - 1:
-                    logger.error(f"Anna's Archive HTML search failed: {e}")
-                    return []
-                await asyncio.sleep(wait)
-        if resp is None:
-            logger.warning(f"Anna search gave up (rate-limited) for {query!r}")
+        url = f"{self.base_url}/search?" + urlencode(
+            {"q": query, "lang": "", "content": "book_any", "ext": "epub,pdf,mobi"}
+        )
+        # Anna sits behind DDoS-Guard's JS challenge — plain HTTP (and even a headless browser)
+        # only gets the « Checking your browser » page. A headed Chromium solves it; we wait for
+        # the first result link so we parse the real results, not the challenge page.
+        html = await browser.fetch(url, wait_selector="a[href^='/md5/']")
+        if not html:
+            logger.error(f"Anna's Archive search returned nothing (gate not solved?) for {query!r}")
             return []
+        return self._parse_search(html)
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+    def _parse_search(self, html: str) -> list[SearchResult]:
+        soup = BeautifulSoup(html, "html.parser")
         seen: dict[str, SearchResult] = {}
         for a in soup.select("a[href^='/md5/']"):
             href = a.get("href", "")
@@ -287,8 +263,8 @@ class AnnaArchiveSource(Source):
         # grinding through dozens of dead links (was ~2.5 min/book).
         membership_dead = slow_dead = False
         dead_hosts: set[str] = set()  # a mirror host that already failed won't recover mid-run
+        links = await self._get_download_links(md5)  # md5 page via headed browser (DDoS-Guard)
         async with self._client(90) as client:
-            links = await self._get_download_links(client, md5)
             for url in links:
                 low = url.lower()
                 is_fast = "/fast_download/" in low
@@ -334,42 +310,32 @@ class AnnaArchiveSource(Source):
         raise RuntimeError(f"All mirrors failed for md5={md5}")
 
     async def available(self, result: SearchResult) -> bool:
-        """A book is deliverable only if its md5 page exposes a real EXTERNAL mirror: Anna's own
-        fast/slow_download endpoints are uniformly gated (paid membership + DDoS-Guard), so a book
-        with ONLY those is dead on arrival — never worth offering. Probe the page once with a tight
-        timeout. Fail soft: a network/scrape error keeps the book (don't hide on a transient hiccup);
-        only a page we DID read that yields no live mirror is hidden."""
-        md5 = result.ref.get("md5", "")
-        if not md5:
-            return True
-        try:
-            async with self._client(8) as client:
-                links = await self._scrape_download_links(client, md5)
-        except Exception as e:
-            logger.info(f"Availability probe failed for md5={md5} ({e}) → keeping it")
-            return True
-        live = _has_live_mirror(links)
-        if not live:
-            logger.info(f"md5={md5}: only gated Anna endpoints → hiding (dead mirrors)")
-        return live
+        """Kept cheap on purpose (always True). Confirming a live mirror means loading the md5
+        page, and that page is behind DDoS-Guard too — it costs a full headed-browser navigation.
+        Probing every search result that way would make search unusably slow, so we DON'T pre-filter
+        here; the download step already retries across a book's editions and fails honestly if all
+        its mirrors are dead."""
+        return True
 
-    async def _get_download_links(self, client: httpx.AsyncClient, md5: str) -> list[str]:
+    async def _get_download_links(self, md5: str) -> list[str]:
         try:
-            return await self._scrape_download_links(client, md5)
+            return await self._scrape_download_links(md5)
         except Exception as e:
             logger.warning(f"Could not scrape book page for md5={md5}: {e}")
             return [f"{self.base_url}/slow_download/{md5}/0/0"]
 
-    async def _scrape_download_links(self, client: httpx.AsyncClient, md5: str) -> list[str]:
-        """Scrape the md5 page for usable download links. RAISES on fetch/parse failure so
-        callers can tell a real miss from a transient hiccup (``_get_download_links`` softens it
-        to the last-resort slow_download; ``available`` treats a raise as « keep the book »)."""
+    async def _scrape_download_links(self, md5: str) -> list[str]:
+        """Scrape the md5 page for usable download links. That page is behind DDoS-Guard, so it is
+        fetched through the headed browser (the shared context reuses the challenge cookie from the
+        search, so it rarely re-challenges). RAISES on fetch failure so ``_get_download_links`` can
+        fall back to the last-resort slow_download."""
         page_url = f"{self.base_url}/md5/{md5}"
         slow = f"{self.base_url}/slow_download/{md5}/0/0"
         base_host = urlparse(self.base_url).netloc
-        resp = await client.get(page_url)
-        resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "html.parser")
+        html = await browser.fetch(page_url, wait_selector="a[href*='download']")
+        if not html:
+            raise RuntimeError(f"md5 page not fetched for {md5}")
+        soup = BeautifulSoup(html, "html.parser")
         mirrors: list[str] = []
         own: list[str] = []  # Anna's own fast/slow_download endpoints
         seen: set[str] = set()
