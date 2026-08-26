@@ -14,15 +14,19 @@ startup).
 
 ## How it works
 
-- **Search** scrapes the HTML search page (`/search`). The JSON API is not used — it returns
-  404. Results are keyed by md5; the `ref` carries `{"md5": ...}`.
-- **Download** scrapes the book page (`/md5/<md5>`) for mirror links, then streams the first
-  working one. Some mirrors (e.g. `libgen.li/ads.php`) return an intermediate HTML page that is
-  scraped for the real `get.php?...` file link.
-- **Availability** (`available()`) probes the same md5 page and reports the book as deliverable
-  only if it exposes a real *external* mirror — Anna's own `fast_download`/`slow_download`
-  endpoints are uniformly gated, so a book with only those is dead on arrival. Simple search uses
-  this to pre-filter the offered list; it fails soft (a probe error keeps the book).
+- **DDoS-Guard** — `/search` and `/md5/<md5>` serve a JavaScript anti-bot challenge. httpx and
+  even *headless* Chromium only get « Checking your browser »; a **headed** Chromium under Xvfb
+  ([`core/browser.py`](../../librarian/core/browser.py)) solves it. Both fetches below go through it.
+- **Search** loads `/search` in the browser, waits for a result link *inside the results list*
+  (`.js-aarecord-list-outer` — NOT the header « recent downloads » ticker, which is unrelated
+  noise), then parses with BeautifulSoup. JSON API unused (404). Results keyed by md5 in `ref`.
+- **Download** loads the book page (`/md5/<md5>`) in the browser for mirror links (the shared
+  context reuses the challenge cookie, so it rarely re-challenges), then **streams** the first
+  working mirror over httpx. Some mirrors (e.g. `libgen.li/ads.php`) return an intermediate HTML
+  page scraped for the real `get.php?...` link. Anna's own `fast_download`/`slow_download` are
+  gated (membership + DDoS-Guard).
+- **Availability** (`available()`) is a cheap `True`: confirming a live mirror would mean a full
+  headed-browser load of the md5 page per result — too slow to do for every search hit.
 - **SSRF safety**: candidate URLs go through [`security._is_safe_url`](../../librarian/core/security.py);
   redirects are checked by an httpx hook. URLs under the admin-configured `ANNA_ARCHIVE_URL` are
   trusted; `.onion` links are skipped.

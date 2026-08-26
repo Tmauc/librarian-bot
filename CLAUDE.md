@@ -92,9 +92,16 @@ via `send_document`, or email/Kindle via `delivery`).
 - **Per-platform upload limits** live on the adapter (`ctx.max_file_size`).
   Telegram is 50 MB (400 MB with a local Bot API server via `LOCAL_API_SERVER` +
   `LOCAL_API_ID`/`LOCAL_API_HASH`). Discord ~25 MB, WhatsApp ~100 MB when added.
-- **Anna's Archive JSON API returns 404** — the source scrapes the HTML search page.
+- **Anna's Archive is behind DDoS-Guard** — its search + md5 pages serve a JS challenge
+  that httpx and even *headless* Chromium fail. `core/browser.py` runs ONE shared **headed**
+  Chromium (under Xvfb) that solves it; `anna.py` fetches search/md5 HTML through it, then
+  parses with BeautifulSoup. The Docker image ships Chromium + Xvfb; the container CMD starts
+  Xvfb and execs the bot (see `Dockerfile`). File streaming from external mirrors stays on httpx.
+  (The JSON API returns 404; only the HTML pages work.) Anna's own `.org`/`.se` don't resolve.
 - **Mirror resolution is slow** — libgen.is is blocked in France; `libgen.li/ads.php`
-  returns an intermediate HTML page scraped for the real `get.php?key=` URL.
+  returns an intermediate HTML page scraped for the real `get.php?key=` URL. Anna's own
+  `fast_download`/`slow_download` are gated (membership + DDoS-Guard) → a book with only those
+  can't be downloaded; `anna.available()` is a cheap no-op (probing would cost a browser load).
 - **SSRF guard** (`core/security._is_safe_url`) resolves hostnames and rejects any
   that map to internal IPs. Residual DNS-rebinding TOCTOU is documented in the code.
 - **Whitelist** is per-platform, owned by the adapter (`config.TELEGRAM_ALLOWED_IDS`).
