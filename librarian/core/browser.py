@@ -10,7 +10,7 @@ heavy to spawn). Concurrent page loads are capped by a small semaphore — DDoS-
 happier with a couple of human-paced tabs than a burst of them, and it keeps RAM sane.
 Everything fails soft: on any error the caller gets ``None`` and falls back.
 
-Requires a running X server (the container CMD is ``xvfb-run -a python main.py``).
+Requires a running X server (the container CMD starts ``Xvfb :99`` and sets ``DISPLAY``).
 """
 
 from __future__ import annotations

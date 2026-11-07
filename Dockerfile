@@ -19,5 +19,7 @@ COPY librarian ./librarian
 # The headed Chromium needs a display. Start Xvfb in the background, point DISPLAY at it, then
 # exec the bot as the main process (xvfb-run wrapping the whole bot silently prevented python from
 # starting — this way python is PID 1, logs to stdout, and connects normally; the lazy browser
-# picks up DISPLAY when the first search fires).
-CMD ["sh", "-c", "Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & export DISPLAY=:99 && exec python main.py"]
+# picks up DISPLAY when the first search fires). Purge a stale X99 lock first: after a host
+# reboot Docker restarts the SAME container with its old /tmp, and Xvfb then refuses to start
+# (« Server is already active for display 99 ») → no browser → Anna returns 0 results forever.
+CMD ["sh", "-c", "rm -f /tmp/.X99-lock /tmp/.X11-unix/X99; Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & export DISPLAY=:99 && exec python main.py"]
