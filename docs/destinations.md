@@ -15,6 +15,7 @@ one's `deliver()`.
 | `here` | 📬 Ici (ce chat) | always | the active client uploads the file (`ctx.send_document`) |
 | `email` | 📧 Email | SMTP configured **and** the user has an email on file | plain SMTP attachment |
 | `kindle` | 📖 Kindle | SMTP configured **and** the user has a Kindle address | SMTP with the `convert` subject (Send to Kindle) |
+| `calibreweb` | 📚 Calibre-Web + Kobo | `CALIBREWEB_URL`/`USER`/`PASSWORD` set | POSTs the file to a self-hosted [Calibre-Web](https://github.com/janeczku/calibre-web) `/upload` (central library + web reader); **also** reuses the Google Drive upload when configured, so a Kobo syncing that folder gets it too — one pick, both places |
 | `dropbox` | ☁️ Dropbox | Dropbox credentials configured | uploads to a Dropbox folder (a Kobo pointed at it syncs the book) |
 | `gdrive` | ☁️ Google Drive | Google Drive credentials configured | uploads to a Drive folder (same idea for Kobo/other readers) |
 

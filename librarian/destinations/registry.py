@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from librarian.destinations.base import Destination
+from librarian.destinations.calibreweb import CalibreWebDestination
 from librarian.destinations.dropbox import DropboxDestination
 from librarian.destinations.email import EmailDestination
 from librarian.destinations.gdrive import GoogleDriveDestination
@@ -25,6 +26,7 @@ _ALL: list[Destination] = [
     ThisChatDestination(),
     EmailDestination(),
     KindleDestination(),
+    CalibreWebDestination(),
     DropboxDestination(),
     GoogleDriveDestination(),
 ]

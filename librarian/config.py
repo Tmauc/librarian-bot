@@ -66,6 +66,13 @@ GDRIVE_CLIENT_ID = os.environ.get("GDRIVE_CLIENT_ID", "")
 GDRIVE_CLIENT_SECRET = os.environ.get("GDRIVE_CLIENT_SECRET", "")
 GDRIVE_REFRESH_TOKEN = os.environ.get("GDRIVE_REFRESH_TOKEN", "")
 GDRIVE_FOLDER_ID = os.environ.get("GDRIVE_FOLDER_ID", "")
+# Calibre-Web: a self-hosted library the bot uploads into (central archive + web
+# reader). URL + an account that has upload rights. When Google Drive is also
+# configured, the Calibre-Web destination additionally drops the book on the Drive
+# folder a Kobo syncs — one pick, both places.
+CALIBREWEB_URL = os.environ.get("CALIBREWEB_URL", "").rstrip("/")
+CALIBREWEB_USER = os.environ.get("CALIBREWEB_USER", "")
+CALIBREWEB_PASSWORD = os.environ.get("CALIBREWEB_PASSWORD", "")
 
 # --- Telegram client (platform-specific glue only) -------------------------
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")

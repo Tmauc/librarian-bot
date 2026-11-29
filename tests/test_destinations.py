@@ -31,7 +31,7 @@ def _fake_prefs(data):
 
 
 def test_registry_defaults():
-    assert [d.name for d in registry.all_destinations()] == ["here", "email", "kindle", "dropbox", "gdrive"]
+    assert [d.name for d in registry.all_destinations()] == ["here", "email", "kindle", "calibreweb", "dropbox", "gdrive"]
     assert registry.get("email").name == "email"
     assert registry.get("nope") is None
 
