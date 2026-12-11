@@ -1,84 +1,84 @@
 # One monthly PR for minor and patch updates, one for majors, security fixes grouped.
 version: 2
 updates:
-- package-ecosystem: docker
-  directory: /
-  schedule:
-    interval: monthly
-    time: "08:00"
-    timezone: Europe/Paris
-  cooldown:
-    default-days: 7
-  open-pull-requests-limit: 3
-  groups:
-    docker-minor-patch:
-      applies-to: version-updates
-      patterns:
-      - "*"
-      update-types:
-      - "minor"
-      - "patch"
-    docker-major:
-      applies-to: version-updates
-      patterns:
-      - "*"
-      update-types:
-      - "major"
-    docker-security:
-      applies-to: security-updates
-      patterns:
-      - "*"
-- package-ecosystem: pip
-  directory: /
-  schedule:
-    interval: monthly
-    time: "08:00"
-    timezone: Europe/Paris
-  cooldown:
-    default-days: 7
-  open-pull-requests-limit: 3
-  groups:
-    pip-minor-patch:
-      applies-to: version-updates
-      patterns:
-      - "*"
-      update-types:
-      - "minor"
-      - "patch"
-    pip-major:
-      applies-to: version-updates
-      patterns:
-      - "*"
-      update-types:
-      - "major"
-    pip-security:
-      applies-to: security-updates
-      patterns:
-      - "*"
-- package-ecosystem: github-actions
-  directory: /
-  schedule:
-    interval: monthly
-    time: "08:00"
-    timezone: Europe/Paris
-  cooldown:
-    default-days: 7
-  open-pull-requests-limit: 3
-  groups:
-    github-actions-minor-patch:
-      applies-to: version-updates
-      patterns:
-      - "*"
-      update-types:
-      - "minor"
-      - "patch"
-    github-actions-major:
-      applies-to: version-updates
-      patterns:
-      - "*"
-      update-types:
-      - "major"
-    github-actions-security:
-      applies-to: security-updates
-      patterns:
-      - "*"
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+      time: "08:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      docker-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      docker-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+      docker-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+      time: "08:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      pip-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      pip-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      time: "08:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      github-actions-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      github-actions-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "major"
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
