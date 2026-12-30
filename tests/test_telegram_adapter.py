@@ -5,9 +5,11 @@ Keeps the seam honest: keyboard mapping, whitelist gating, and event routing.
 
 import asyncio
 
+import pytest
+
 from librarian import config
 from librarian.clients.base import Choice, Session
-from librarian.clients.telegram.adapter import TelegramClient, TelegramContext
+from librarian.clients.telegram.adapter import TelegramClient, TelegramContext, create_application
 
 
 def test_kb_uses_choice_value_as_callback_data():
@@ -44,3 +46,16 @@ def test_unauthorized_text_starts_no_session(monkeypatch):
     )()
     asyncio.run(client.on_text(update, context=type("Ctx", (), {"bot": None})()))
     assert client._sessions == {}, "an unauthorized user must not create a session"
+
+
+@pytest.mark.parametrize("local_server", [None, "http://127.0.0.1:1"])
+def test_create_application_wires_handlers_and_update_job(monkeypatch, local_server):
+    monkeypatch.setattr(config, "TELEGRAM_TOKEN", "123:fake")
+    monkeypatch.setattr(config, "LOCAL_API_SERVER", local_server)
+    monkeypatch.setattr(config, "GITHUB_REPO", "owner/repo")
+
+    app = create_application()  # builds without any network call
+
+    assert len(app.handlers[0]) == 4
+    assert [job.name for job in app.job_queue.jobs()] == ["check_for_updates"]
+    assert app.bot.local_mode is bool(local_server)
